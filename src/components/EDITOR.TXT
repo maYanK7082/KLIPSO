@@ -1,0 +1,270 @@
+import React, { useState, useRef, useEffect } from 'react';
+
+const EditorSpace = ({ setCurrentView }) => {
+  const [isNavbarVisible, setIsNavbarVisible] = useState(false);
+  const [videoClips, setVideoClips] = useState([]);
+  const [importedVideos, setImportedVideos] = useState([]);
+  const [currentClip, setCurrentClip] = useState(0);
+  const [textOverlays, setTextOverlays] = useState([]);
+  const [currentText, setCurrentText] = useState('');
+  const [selectedFilter, setSelectedFilter] = useState('none');
+  const [volume, setVolume] = useState(100);
+  const [playbackRate, setPlaybackRate] = useState(1.0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [frameRate, setFrameRate] = useState(30);
+  const [currentFrame, setCurrentFrame] = useState(0);
+  const [workspace, setWorkspace] = useState('editing');
+  const [selectedTool, setSelectedTool] = useState('select');
+  const [isLoading, setIsLoading] = useState(false);
+  const [timelineZoom, setTimelineZoom] = useState(1);
+  const [selectedSegment, setSelectedSegment] = useState(null);
+  const [waveformData, setWaveformData] = useState([]);
+  const [showAudioWaveform, setShowAudioWaveform] = useState(true);
+  const [audioMuted, setAudioMuted] = useState(false);
+
+  // Fixed panel sizes (Resize handles removed)
+  const [panelSizes, setPanelSizes] = useState({
+    leftPanel: 300,
+    rightPanel: 350,
+    topPanel: 50,
+    timeline: 250,
+  });
+
+  const fileInputRef = useRef(null);
+  const videoRef = useRef(null);
+  const timelineRef = useRef(null);
+
+  const tools = [
+    {
+      id: 'select',
+      name: 'Selection Tool',
+      icon: '↖️',
+      shortcut: 'V',
+      action: () => console.log('Select tool active')
+    }
+  ];
+
+  const advancedFilters = [
+    { id: 'none', name: 'Original', css: {} },
+    { id: 'warm', name: 'Warm', css: { filter: 'sepia(0.3) saturate(1.4) hue-rotate(-10deg)' } },
+    { id: 'cool', name: 'Cool', css: { filter: 'brightness(1.1) hue-rotate(180deg) saturate(1.3)' } },
+    { id: 'bw', name: 'Black & White', css: { filter: 'grayscale(1)' } },
+    { id: 'vintage', name: 'Vintage', css: { filter: 'sepia(0.5) contrast(1.2) brightness(0.9)' } },
+    { id: 'cinematic', name: 'Cinematic', css: { filter: 'contrast(1.3) brightness(0.9) saturate(1.1)' } },
+    { id: 'dramatic', name: 'Dramatic', css: { filter: 'contrast(1.5) brightness(0.8) saturate(1.2)' } },
+    { id: 'vibrant', name: 'Vibrant', css: { filter: 'saturate(1.8) contrast(1.2) brightness(1.1)' } }
+  ];
+
+  const workspaceButtons = [
+    { id: 'editing', label: 'Editing' },
+    { id: 'color', label: 'Color' },
+    { id: 'audio', label: 'Audio' },
+    { id: 'effects', label: 'Effects' },
+    { id: 'export', label: 'AI Tools' } // This ID triggers the AI panel
+  ];
+
+  const handleVideoImport = (event) => {
+    const files = event.target.files;
+    if (files.length > 0) {
+      setIsLoading(true);
+      const file = files[0];
+      if (file.type.startsWith('video/')) {
+        const videoUrl = URL.createObjectURL(file);
+        const video = document.createElement('video');
+        video.src = videoUrl;
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+          const duration = Math.round(video.duration);
+          const newVideo = {
+            id: Date.now(),
+            name: file.name,
+            url: videoUrl,
+            duration: duration,
+            type: 'video',
+            thumbnail: ' 📹 ',
+            file: file,
+            hasAudio: true
+          };
+          const newClip = {
+            id: Date.now() + 1,
+            name: file.name.replace(/\.[^/.]+$/, ""),
+            start: 0,
+            end: duration,
+            duration: duration,
+            videoUrl: videoUrl,
+            type: 'video',
+            volume: 100,
+            selected: true,
+            trimStart: 0,
+            trimEnd: duration
+          };
+          setImportedVideos([newVideo]);
+          setVideoClips([newClip]);
+          setVideoDuration(duration);
+          setCurrentClip(0);
+          const waveform = Array.from({ length: 200 }, () => Math.random() * 40 + 10);
+          setWaveformData(waveform);
+          setIsLoading(false);
+        };
+      }
+    }
+    event.target.value = '';
+  };
+
+  const triggerFileInput = () => fileInputRef.current?.click();
+
+  const togglePlayback = () => {
+    if (!videoRef.current) return;
+    if (isPlaying) {
+      videoRef.current.pause();
+    } else {
+      videoRef.current.play().catch(err => console.error(err));
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const handleTimeUpdate = (e) => {
+    const time = e.target.currentTime;
+    setCurrentTime(time);
+    setCurrentFrame(Math.round(time * frameRate));
+  };
+
+  const formatTime = (seconds) => {
+    if (!seconds && seconds !== 0) return '00:00:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    const frames = Math.floor((seconds % 1) * frameRate);
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}:${frames.toString().padStart(2, '0')}`;
+  };
+
+  const handleSave = () => {
+    const projectData = { videoClips, importedVideos, textOverlays, workspace };
+    localStorage.setItem('videoEditorProject', JSON.stringify(projectData));
+    alert('Project saved!');
+  };
+
+  return (
+    <div className="h-screen flex flex-col bg-gray-950 text-white overflow-hidden">
+      <input type="file" ref={fileInputRef} onChange={handleVideoImport} accept="video/*" className="hidden" />
+
+      {/* TOP MENU BAR */}
+      <div className="flex-shrink-0 flex items-center justify-between px-3 py-2 bg-gray-900 border-b border-gray-800">
+        <div className="flex items-center space-x-6">
+          <button onClick={() => setCurrentView('landing')} className="flex items-center space-x-2 px-3 py-1 hover:bg-gray-800 rounded">
+            <span>←</span><span>Back to Home</span>
+          </button>
+          <div className="flex items-center space-x-1">
+            {workspaceButtons.map((ws) => (
+              <button
+                key={ws.id}
+                onClick={() => setWorkspace(ws.id)}
+                className={`px-3 py-1.5 text-sm rounded transition-colors ${workspace === ws.id ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800'}`}
+              >
+                {ws.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center space-x-2">
+          <button onClick={triggerFileInput} className="bg-purple-600 px-3 py-1.5 rounded text-sm hover:bg-purple-500">Import Video</button>
+          <button onClick={handleSave} className="bg-green-600 px-3 py-1.5 rounded text-sm hover:bg-green-500">Save Project</button>
+        </div>
+      </div>
+
+      {/* MAIN EDITING AREA */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* DRAGGING LINES REMOVED FROM HERE */}
+
+        {/* LEFT PANEL */}
+        <div className="h-full flex flex-col border-r border-gray-800 bg-gray-900" style={{ width: `${panelSizes.leftPanel}px` }}>
+          <div className="p-3 border-b border-gray-800">
+            <h3 className="text-xs font-semibold text-gray-400 uppercase mb-2">Tools</h3>
+            <div className="grid grid-cols-3 gap-2">
+              {tools.map(tool => (
+                <button key={tool.id} className="p-2 rounded bg-gray-800 hover:bg-gray-700 flex flex-col items-center">
+                  <span className="text-lg">{tool.icon}</span>
+                  <span className="text-xs">{tool.shortcut}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex-1 p-3 overflow-auto">
+            <h3 className="text-sm font-semibold mb-3">Media</h3>
+            {importedVideos.map(video => (
+              <div key={video.id} className="p-2 bg-gray-800 rounded mb-2">
+                <div className="text-sm truncate">{video.name}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* CENTER PREVIEW AREA */}
+        <div className="flex-1 flex flex-col bg-black relative">
+          <div className="flex-1 flex items-center justify-center p-4">
+            {videoClips.length > 0 ? (
+              <video
+                ref={videoRef}
+                src={videoClips[0].videoUrl}
+                className="max-w-full max-h-full shadow-2xl"
+                onTimeUpdate={handleTimeUpdate}
+              />
+            ) : (
+              <div className="text-gray-500">No video loaded</div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT PANEL - UPDATED AI TOOLS */}
+        <div className="h-full flex flex-col border-l border-gray-800 bg-gray-900" style={{ width: `${panelSizes.rightPanel}px` }}>
+          {workspace === 'export' ? (
+            <div className="p-4 flex flex-col h-full">
+              <h2 className="text-lg font-bold mb-6 text-blue-400">AI Tools</h2>
+              <div className="space-y-4">
+                <button className="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 px-4 rounded-lg font-medium shadow-lg transition-all active:scale-95">
+                  ✨ Auto Summarize
+                </button>
+                <button className="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 px-4 rounded-lg font-medium shadow-lg transition-all active:scale-95">
+                  🪄 Enhancement
+                </button>
+                <button className="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 px-4 rounded-lg font-medium shadow-lg transition-all active:scale-95">
+                  💬 Auto Captions
+                </button>
+              </div>
+              <div className="mt-auto p-4 bg-gray-800 rounded-lg">
+                <p className="text-xs text-gray-400 text-center italic">Powered by AI Engine</p>
+              </div>
+            </div>
+          ) : (
+            <div className="p-4">
+              <h2 className="text-lg font-bold mb-4">Properties</h2>
+              <p className="text-gray-400 text-sm italic">Select a clip to adjust settings.</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* TIMELINE */}
+      <div className="bg-gray-900 border-t border-gray-800" style={{ height: `${panelSizes.timeline}px` }}>
+        <div className="p-2 border-b border-gray-800 flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <button onClick={togglePlayback} className="text-xl">{isPlaying ? '⏸' : '▶'}</button>
+            <span className="text-sm font-mono">{formatTime(currentTime)} / {formatTime(videoDuration)}</span>
+          </div>
+        </div>
+        <div className="h-full bg-gray-950 relative overflow-hidden">
+          {/* Mock Timeline Track */}
+          {videoClips.length > 0 && (
+            <div className="absolute top-4 left-0 right-0 h-16 bg-blue-900/30 border border-blue-500/50 mx-2 rounded">
+              <div className="p-2 text-xs truncate">{videoClips[0].name}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default EditorSpace;
