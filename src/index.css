@@ -4,6 +4,67 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ======================================================================
+   WORKBENCH EDITOR THEME VARIABLES (Tailwind v4)
+   ====================================================================== */
+@theme {
+  --color-background: #0a0a0f;
+  --color-surface: #1a1a22;
+  --color-surface-light: #2a2a32;
+  --color-primary: #3b82f6;
+  --color-primary-dark: #2563eb;
+  --color-secondary: #8b5cf6;
+}
+
+/* ======================================================================
+   WORKBENCH EDITOR UTILITIES
+   ====================================================================== */
+@layer utilities {
+  /* Custom scrollbar for workbench panels */
+  .scrollbar-custom {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(255, 255, 255, 0.1);
+  }
+
+  .scrollbar-custom::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-custom::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 3px;
+  }
+
+  .scrollbar-custom::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 3px;
+  }
+
+  .scrollbar-custom::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  /* Workbench animations */
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .animate-slide-in {
+    animation: slideIn 0.2s ease-out;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.2s ease-out;
+  }
+}
+
 :root {
   --primary: #6366f1;
   /* --primary:109e71; */
